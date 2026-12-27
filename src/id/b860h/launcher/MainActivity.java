@@ -1300,7 +1300,7 @@ public class MainActivity extends Activity {
             }
             updateStatus();
             invalidate();
-            runRootCommand("am kill-all; pm trim-caches 999999999999",
+            runRootCommand("am kill-all; pm trim-caches 100G",
                     "Background & cache dibersihkan", "Background dibersihkan");
             mHandler.postDelayed(new Runnable() {
                 @Override
