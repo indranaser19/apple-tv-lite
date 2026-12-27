@@ -2,6 +2,16 @@
 
 Lightweight Android TV launcher (`id.b860h.launcher`) built without Gradle (javac + d8 + aapt2 + apksigner), targeting Android 6.0+ (API 23).
 
+## Screenshots
+
+### Home
+
+![Home](screenshots/home.png)
+
+### Semua Aplikasi
+
+![Semua Aplikasi](screenshots/all-apps.png)
+
 ## Features
 
 - Custom Home launcher with glass (blurred wallpaper) UI for the dock, grid panel, and header buttons
