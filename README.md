@@ -9,6 +9,8 @@ Lightweight Android TV launcher (`id.b860h.launcher`) built without Gradle (java
 - All Apps grid with larger icons, mouse-wheel scrolling, and edit mode (pencil icon) to choose Home apps
 - Dark glass dock bar, power/shutdown dialog, RAM donut chart (`sisa/total GB`), Wi-Fi status, clear-RAM button
 - HD wallpaper slideshow with crossfade (10 built-in 1920x1080 wallpapers)
+- App context menu (long-press OK / right-click / touch hold): Open, App info, Force stop, Clear cache, Uninstall
+- Trash button clears background apps and app caches (`am kill-all` + `pm trim-caches`)
 - Optional root features via SuperSU: Shutdown (`reboot -p`), Reboot (`reboot`), and boot receiver that keeps ADB TCP port 5555 open
 
 ## Install

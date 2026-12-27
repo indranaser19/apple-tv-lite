@@ -27,6 +27,7 @@ import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 import android.net.ConnectivityManager;
 import android.net.NetworkInfo;
+import android.net.Uri;
 import android.net.wifi.WifiInfo;
 import android.net.wifi.WifiManager;
 import android.os.Bundle;
@@ -193,6 +194,22 @@ public class MainActivity extends Activity {
         private int mHoverHeader;
         private int mPressMode;
         private long mLastClickAt = -1000L;
+        private boolean mLongPressFired;
+        private boolean mKeyLongFired;
+        private float mDownX;
+        private float mDownY;
+
+        private final Runnable mLongPressRunnable = new Runnable() {
+            @Override
+            public void run() {
+                App app = appAt(mDownX, mDownY);
+                if (app != null) {
+                    mLongPressFired = true;
+                    mPressMode = 0;
+                    showAppMenu(app);
+                }
+            }
+        };
 
         private final Runnable mClockTick = new Runnable() {
             @Override
@@ -853,6 +870,125 @@ public class MainActivity extends Activity {
             return -1;
         }
 
+        private App appAt(float x, float y) {
+            if (mShowGrid) {
+                int index = hitGrid(x, y);
+                if (index >= 0 && index < mApps.size()) {
+                    return mApps.get(index);
+                }
+            } else {
+                int index = hitDock(x, y);
+                if (index >= 0 && index < mDock.size()) {
+                    return mDock.get(index);
+                }
+            }
+            return null;
+        }
+
+        private App focusedApp() {
+            if (mShowGrid) {
+                if (mGridIndex >= 0 && mGridIndex < mApps.size()) {
+                    return mApps.get(mGridIndex);
+                }
+            } else if (mDockIndex >= 0 && mDockIndex < mDock.size()) {
+                return mDock.get(mDockIndex);
+            }
+            return null;
+        }
+
+        private static boolean safePackageName(String packageName) {
+            return packageName != null && packageName.matches("[A-Za-z0-9_.]+");
+        }
+
+        private void showAppMenu(final App app) {
+            if (app == null) {
+                return;
+            }
+            final String[] options = {"Buka", "Info aplikasi", "Hentikan paksa", "Bersihkan cache", "Uninstall"};
+            AlertDialog dialog = new AlertDialog.Builder(getContext())
+                    .setTitle(app.label)
+                    .setItems(options, new DialogInterface.OnClickListener() {
+                        @Override
+                        public void onClick(DialogInterface d, int which) {
+                            String pkg = app.component.getPackageName();
+                            if (which == 0) {
+                                launchApp(app);
+                            } else if (which == 1) {
+                                openAppInfo(pkg);
+                            } else if (which == 2) {
+                                runRootCommand("am force-stop " + pkg, "Aplikasi dihentikan");
+                            } else if (which == 3) {
+                                if (!safePackageName(pkg)) {
+                                    return;
+                                }
+                                runRootCommand("rm -rf /data/data/" + pkg + "/cache/* /data/data/"
+                                                + pkg + "/code_cache/* /sdcard/Android/data/" + pkg
+                                                + "/cache/* 2>/dev/null",
+                                        "Cache dibersihkan");
+                            } else if (which == 4) {
+                                openUninstall(pkg);
+                            }
+                        }
+                    })
+                    .create();
+            dialog.show();
+        }
+
+        private void openAppInfo(String packageName) {
+            try {
+                Intent intent = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        Uri.parse("package:" + packageName));
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                getContext().startActivity(intent);
+            } catch (Throwable error) {
+                Toast.makeText(getContext(), "Info aplikasi tidak tersedia", Toast.LENGTH_SHORT).show();
+            }
+        }
+
+        private void openUninstall(String packageName) {
+            try {
+                Intent intent = new Intent(Intent.ACTION_DELETE, Uri.parse("package:" + packageName));
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                getContext().startActivity(intent);
+            } catch (Throwable error) {
+                Toast.makeText(getContext(), "Uninstall tidak tersedia", Toast.LENGTH_SHORT).show();
+            }
+        }
+
+        private void runRootCommand(final String command, final String successMessage) {
+            runRootCommand(command, successMessage, null);
+        }
+
+        private void runRootCommand(final String command, final String successMessage,
+                final String fallbackMessage) {
+            new Thread(new Runnable() {
+                @Override
+                public void run() {
+                    boolean ok = false;
+                    try {
+                        Process process = Runtime.getRuntime().exec(new String[]{"su", "-c", command});
+                        ok = process.waitFor() == 0;
+                    } catch (Throwable ignored) {
+                    }
+                    final boolean success = ok;
+                    mHandler.post(new Runnable() {
+                        @Override
+                        public void run() {
+                            if (success) {
+                                Toast.makeText(getContext(), successMessage, Toast.LENGTH_SHORT).show();
+                            } else if (fallbackMessage != null) {
+                                Toast.makeText(getContext(), fallbackMessage, Toast.LENGTH_SHORT).show();
+                            } else {
+                                Toast.makeText(getContext(), successMessage + " gagal", Toast.LENGTH_SHORT).show();
+                            }
+                            updateStatus();
+                            invalidate();
+                        }
+                    });
+                }
+            }, "root-cmd").start();
+        }
+
         private void focusDock(int index) {
             if (index < 0 || index >= mDock.size() || index == mDockIndex) {
                 return;
@@ -974,6 +1110,14 @@ public class MainActivity extends Activity {
                     triggerClick(event.getX(), event.getY());
                     return true;
                 }
+                if (action == MotionEvent.ACTION_BUTTON_PRESS
+                        && event.getActionButton() == MotionEvent.BUTTON_SECONDARY) {
+                    App app = appAt(event.getX(), event.getY());
+                    if (app != null) {
+                        showAppMenu(app);
+                    }
+                    return true;
+                }
                 if (action == MotionEvent.ACTION_SCROLL) {
                     float scroll = event.getAxisValue(MotionEvent.AXIS_VSCROLL);
                     if (scroll != 0f) {
@@ -996,19 +1140,32 @@ public class MainActivity extends Activity {
             switch (event.getActionMasked()) {
                 case MotionEvent.ACTION_DOWN:
                     mPressMode = 1;
+                    mLongPressFired = false;
+                    mDownX = x;
+                    mDownY = y;
+                    mHandler.removeCallbacks(mLongPressRunnable);
+                    mHandler.postDelayed(mLongPressRunnable, 550L);
                     handlePointerMove(x, y);
                     return true;
                 case MotionEvent.ACTION_MOVE:
+                    if (Math.abs(x - mDownX) > 24f || Math.abs(y - mDownY) > 24f) {
+                        mHandler.removeCallbacks(mLongPressRunnable);
+                    }
                     handlePointerMove(x, y);
                     return true;
                 case MotionEvent.ACTION_UP:
+                    mHandler.removeCallbacks(mLongPressRunnable);
+                    boolean wasLong = mLongPressFired;
+                    mLongPressFired = false;
                     boolean pressed = mPressMode != 0;
                     mPressMode = 0;
-                    if (pressed) {
+                    if (pressed && !wasLong) {
                         triggerClick(x, y);
                     }
                     return true;
                 case MotionEvent.ACTION_CANCEL:
+                    mHandler.removeCallbacks(mLongPressRunnable);
+                    mLongPressFired = false;
                     mPressMode = 0;
                     return true;
                 default:
@@ -1051,7 +1208,16 @@ public class MainActivity extends Activity {
                 case KeyEvent.KEYCODE_ENTER:
                 case KeyEvent.KEYCODE_BUTTON_A:
                 case KeyEvent.KEYCODE_SPACE:
-                    launchFocused();
+                    if (event.getRepeatCount() == 0) {
+                        mKeyLongFired = false;
+                        event.startTracking();
+                    } else if (!mKeyLongFired) {
+                        App app = focusedApp();
+                        if (app != null) {
+                            mKeyLongFired = true;
+                            showAppMenu(app);
+                        }
+                    }
                     return true;
                 case KeyEvent.KEYCODE_MENU:
                     launchSettings();
@@ -1063,6 +1229,43 @@ public class MainActivity extends Activity {
                     return true;
                 default:
                     return super.onKeyDown(keyCode, event);
+            }
+        }
+
+        @Override
+        public boolean onKeyLongPress(int keyCode, KeyEvent event) {
+            switch (keyCode) {
+                case KeyEvent.KEYCODE_DPAD_CENTER:
+                case KeyEvent.KEYCODE_ENTER:
+                case KeyEvent.KEYCODE_BUTTON_A:
+                case KeyEvent.KEYCODE_SPACE:
+                    App app = focusedApp();
+                    if (app != null) {
+                        mKeyLongFired = true;
+                        showAppMenu(app);
+                        return true;
+                    }
+                    return false;
+                default:
+                    return super.onKeyLongPress(keyCode, event);
+            }
+        }
+
+        @Override
+        public boolean onKeyUp(int keyCode, KeyEvent event) {
+            switch (keyCode) {
+                case KeyEvent.KEYCODE_DPAD_CENTER:
+                case KeyEvent.KEYCODE_ENTER:
+                case KeyEvent.KEYCODE_BUTTON_A:
+                case KeyEvent.KEYCODE_SPACE:
+                    if (mKeyLongFired) {
+                        mKeyLongFired = false;
+                        return true;
+                    }
+                    launchFocused();
+                    return true;
+                default:
+                    return super.onKeyUp(keyCode, event);
             }
         }
 
@@ -1097,14 +1300,15 @@ public class MainActivity extends Activity {
             }
             updateStatus();
             invalidate();
-            Toast.makeText(getContext(), "Background dibersihkan", Toast.LENGTH_SHORT).show();
+            runRootCommand("am kill-all; pm trim-caches 999999999999",
+                    "Background & cache dibersihkan", "Background dibersihkan");
             mHandler.postDelayed(new Runnable() {
                 @Override
                 public void run() {
                     updateStatus();
                     invalidate();
                 }
-            }, 500L);
+            }, 700L);
         }
 
         private void showPowerMenu() {
