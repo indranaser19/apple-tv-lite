@@ -1680,21 +1680,21 @@ public class MainActivity extends Activity {
                 return;
             }
             float cardH = h * 0.162f;
-            float cardsBottom = h * 0.940f;
+            float cardsBottom = h * 0.936f;
             float cardsTop = cardsBottom - cardH;
-            float barPad = h * 0.016f;
-            float cardsLeft = w * 0.035f;
-            float cardsRight = w * 0.965f;
+            float barPadY = h * 0.024f;
+            float barPadX = w * 0.012f;
+            float cardsLeft = w * 0.028f;
+            float cardsRight = w * 0.972f;
             int count = mDock.size();
-            float gap = w * 0.007f;
-            float innerW = cardsRight - cardsLeft - barPad * 2f;
+            float gap = w * 0.011f;
+            float innerW = cardsRight - cardsLeft - barPadX * 2f;
             float cardW = (innerW - gap * (count - 1)) / count;
             if (cardW > w * 0.19f) {
                 cardW = w * 0.19f;
             }
             float totalW = cardW * count + gap * (count - 1);
             float startX = (cardsLeft + cardsRight) * 0.5f - totalW * 0.5f;
-            float pos = highlightPosition();
 
             int focusedIdx = Math.max(0, Math.min(count - 1, mDockIndex));
             App focused = mDock.get(focusedIdx);
@@ -1705,28 +1705,24 @@ public class MainActivity extends Activity {
             mTitlePaint.setTextAlign(Paint.Align.LEFT);
             String title = TextUtils.ellipsize(focused.label, mTitlePaint,
                     w * 0.55f, TextUtils.TruncateAt.END).toString();
-            canvas.drawText(title, cardsLeft + barPad, cardsTop - barPad - h * 0.034f, mTitlePaint);
+            canvas.drawText(title, cardsLeft + barPadX, cardsTop - barPadY - h * 0.034f, mTitlePaint);
 
-            RectF bar = new RectF(cardsLeft, cardsTop - barPad, cardsRight, cardsBottom + barPad);
+            RectF bar = new RectF(cardsLeft, cardsTop - barPadY, cardsRight, cardsBottom + barPadY);
             float barRadius = bar.height() * 0.26f;
             drawGlassBar(canvas, bar, barRadius, w, h);
 
             for (int i = 0; i < count; i++) {
-                float distance = Math.abs(i - pos);
-                float focus = Math.max(0f, 1f - distance);
+                boolean selected = i == focusedIdx;
                 float left = startX + i * (cardW + gap);
                 float cx = left + cardW * 0.5f;
-                float cy = cardsTop + cardH * 0.5f - h * 0.008f * focus;
-                float scale = 1f + 0.035f * focus;
-                float cw = cardW * scale;
-                float ch = cardH * scale;
-                RectF rect = new RectF(cx - cw * 0.5f, cy - ch * 0.5f, cx + cw * 0.5f, cy + ch * 0.5f);
-                float radius = ch * 0.22f;
+                float cy = cardsTop + cardH * 0.5f;
+                RectF rect = new RectF(left, cardsTop, left + cardW, cardsBottom);
+                float radius = cardH * 0.22f;
                 App app = mDock.get(i);
 
                 mDockPaint.setShader(new LinearGradient(rect.left, rect.top, rect.right, rect.bottom,
-                        blend(withAlpha(app.color, 0xCC), 0xFFFFFFFF, 0.16f + 0.22f * focus),
-                        blend(withAlpha(app.color, 0xCC), 0xFF000000, 0.52f - 0.22f * focus),
+                        blend(withAlpha(app.color, 0xCC), 0xFFFFFFFF, 0.16f),
+                        blend(withAlpha(app.color, 0xCC), 0xFF000000, 0.52f),
                         Shader.TileMode.CLAMP));
                 canvas.drawRoundRect(rect, radius, radius, mDockPaint);
                 mDockPaint.setShader(null);
@@ -1740,14 +1736,14 @@ public class MainActivity extends Activity {
                     float iw = cardImage.getWidth();
                     float ih = cardImage.getHeight();
                     if (app.banner != null) {
-                        float cover = Math.max(cw / iw, ch / ih);
+                        float cover = Math.max(cardW / iw, cardH / ih);
                         float dw = iw * cover;
                         float dh = ih * cover;
                         canvas.drawBitmap(cardImage,
                                 null, new RectF(cx - dw * 0.5f, cy - dh * 0.5f,
                                         cx + dw * 0.5f, cy + dh * 0.5f), mIconPaint);
                     } else {
-                        float fit = Math.min(cw / iw, ch / ih) * 0.92f;
+                        float fit = Math.min(cardW / iw, cardH / ih) * 0.92f;
                         float dw = iw * fit;
                         float dh = ih * fit;
                         canvas.drawBitmap(cardImage,
@@ -1757,20 +1753,13 @@ public class MainActivity extends Activity {
                     canvas.restoreToCount(save);
                 }
 
-                if (focus > 0.01f) {
-                    mHighlightPaint.setColor(Color.argb((int) (0x1A * focus), 255, 255, 255));
-                    canvas.drawRoundRect(rect, radius, radius, mHighlightPaint);
-                }
-                mDockStrokePaint.setColor(Color.argb((int) (0x40 + 0x9F * focus), 255, 255, 255));
-                mDockStrokePaint.setStrokeWidth(Math.max(1.5f, h * (0.0014f + 0.0018f * focus)));
+                mDockStrokePaint.setColor(selected ? 0xFFFFFFFF : 0x40FFFFFF);
+                mDockStrokePaint.setStrokeWidth(selected
+                        ? Math.max(2.5f, h * 0.0028f)
+                        : Math.max(1.5f, h * 0.0014f));
                 canvas.drawRoundRect(rect, radius, radius, mDockStrokePaint);
 
                 mDockRects.add(new RectF(left, cardsTop, left + cardW, cardsBottom));
-            }
-
-            long elapsed = SystemClock.uptimeMillis() - mAnimStart;
-            if (mAnimStart != 0L && elapsed < ANIM_MS) {
-                postInvalidateOnAnimation();
             }
         }
 
